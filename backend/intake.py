@@ -1,6 +1,7 @@
 """
 Smart Data Intake — CSV upload, text paste, auto-detect text column, dedup, preview.
 """
+import csv
 import io
 from typing import List, Optional
 
@@ -25,7 +26,7 @@ LIKELY_TEXT_COLUMNS = {
 
 LIKELY_LABEL_COLUMNS = {
     "user", "username", "name", "email", "customer", "user_id", "id",
-    "author", "submitted_by", "from",
+    "author", "submitted_by", "from", "user_email", "customer_email",
 }
 
 
@@ -130,7 +131,14 @@ async def upload_csv(file: UploadFile = File(...), current_user: User = Depends(
     # because it never raises a decode error (it accepts any byte), so it's
     # our guaranteed fallback for unusual encodings.
     encodings = ["utf-8", "utf-8-sig", "cp1252", "latin-1"]
-    separators = [",", "\t", ";"]
+    # Try the separator that splits the header row into the most columns first
+    # (ties keep this order, so comma stays the default).
+    header = raw.split(b"\n", 1)[0].decode("latin-1")
+    separators = sorted(
+        [",", "\t", ";"],
+        key=lambda sep: len(next(csv.reader([header], delimiter=sep), [])),
+        reverse=True,
+    )
     df = None
     last_err: Exception | None = None
     for enc in encodings:

@@ -23,5 +23,5 @@ services:
       - key: CLERK_SECRET_KEY
         sync: false
       - key: DATABASE_URL
-           sync: false
+        sync: false
 

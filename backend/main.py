@@ -94,8 +94,9 @@ if FRONTEND_DIR.exists():
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not found"}, status_code=404)
         # Try to serve a real file from /frontend, otherwise fall back to index.html (SPA routing)
-        candidate = FRONTEND_DIR / full_path
-        if candidate.is_file():
+        # resolve() collapses any "..", so requests can't escape the frontend folder.
+        candidate = (FRONTEND_DIR / full_path).resolve()
+        if candidate.is_relative_to(FRONTEND_DIR) and candidate.is_file():
             return FileResponse(str(candidate))
         index = FRONTEND_DIR / "index.html"
         if index.exists():

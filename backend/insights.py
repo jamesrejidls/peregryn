@@ -108,9 +108,11 @@ def run_analysis(dataset_id: int, current_user: User = Depends(get_current_user)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Analysis failed: {e}")
 
-    # Wipe any existing insights for this dataset (idempotent re-runs)
-    db.query(Insight).filter(Insight.dataset_id == dataset_id).delete()
-    db.flush()
+    # Replace the previous report. Insights that already have PRDs are kept (with no
+    # rank, so they're left out of reports) so those PRDs aren't lost or orphaned.
+    old = db.query(Insight).filter(Insight.dataset_id == dataset_id)
+    old.filter(~Insight.prds.any()).delete(synchronize_session=False)
+    old.update({Insight.rank: None}, synchronize_session=False)
 
     sentiment = result.get("sentiment") or {"positive": 0, "neutral": 100, "negative": 0}
     trending = result.get("trending_topics") or []
@@ -166,7 +168,12 @@ def get_report(dataset_id: int, current_user: User = Depends(get_current_user), 
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
-    insights = db.query(Insight).filter(Insight.dataset_id == dataset_id).order_by(Insight.rank.asc()).all()
+    insights = (
+        db.query(Insight)
+        .filter(Insight.dataset_id == dataset_id, Insight.rank.isnot(None))
+        .order_by(Insight.rank.asc())
+        .all()
+    )
     if not insights:
         raise HTTPException(status_code=404, detail="No analysis yet — run /insights/datasets/{id}/run first")
 
